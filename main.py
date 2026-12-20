@@ -64,6 +64,10 @@ from history_window import HistoryWindow
 
 
 def save_pending_notes():
+    if saved_session_index is None :
+        task_id = task_selector.currentData()
+    else:
+        task_id = task_selector.itemData(saved_session_index)
     pending_notes = {
         "session_ids" : pending_log_sessions_ids,
         "task_id" : task_selector.currentData(),
@@ -452,6 +456,7 @@ def toogle_compact():
     preview_plan_button.setVisible(not is_compact)
     plan_preview.setVisible(not is_compact)
     history_button.setVisible(not is_compact)
+    task_notes_button.setVisible(not is_compact)
     plan_finish_label.setVisible(not is_compact)
 
     font = timer_label.font()
@@ -628,10 +633,48 @@ def notify_user(title, message):
     else:
         print(f"{title}: {message}")
 
+def show_task_notes():
+    global saved_session_index
+
+    if saved_session_index is None:
+        saved_session_index = task_selector.currentIndex()
+
+    log_window.setWindowTitle("Task Notes")
+
+    task_selector.setItemText(
+        0, "Select an existing task"
+    )
+
+    session_fields.hide()
+    save_log_button.setEnabled(False)
+
+    return_to_log_button.setVisible(bool(pending_log_sessions_ids))
+
+    log_feedback_label.clear()
+
+    refresh_task_note_groups()
+    refresh_task_remarks()
+    refresh_task_notes()
+
+    log_window.show()
+    log_window.raise_()
+
 def show_work_log():
     print("Opening work log window")
+    global saved_session_index
+
     if not pending_log_sessions_ids:
         return
+
+    if saved_session_index is not None:
+        task_selector.setCurrentIndex(saved_session_index)
+        saved_session_index = None
+
+    task_selector.setItemText(0, "New task / enter a name below")
+
+    return_to_log_button.hide()
+    session_fields.show()
+    log_feedback_label.clear()
 
     session_id = pending_log_sessions_ids[0]
 
@@ -645,7 +688,6 @@ def show_work_log():
     refresh_task_note_groups()
     refresh_task_remarks()
     refresh_task_notes()
-
 
     log_window.show()
     log_window.raise_()
@@ -764,7 +806,10 @@ def save_work_log():
         QTimer.singleShot(1500, close_work_log_if_done)
 
 def close_work_log_if_done():
-    if not pending_log_sessions_ids:
+    if (
+        not pending_log_sessions_ids
+        and saved_session_index is None
+        ):
         log_window.close()
 
 def build_session_plan(total_minutes, focus_minutes, break_minutes):
@@ -2305,12 +2350,15 @@ def move_selected_note_to_group():
 def on_task_selected(index):
     task_id = task_selector.itemData(index)
 
-    if task_id is None:
-        task_name_input.setReadOnly(False)
-        task_name_input.clear()
-    else:
-        task_name_input.setText(task_selector.itemText(index))
-        task_name_input.setReadOnly(True)
+    if saved_session_index is None:
+        if task_id is None:
+            task_name_input.setReadOnly(False)
+            task_name_input.clear()
+        else:
+            task_name_input.setText(
+                task_selector.itemText(index)
+            )
+            task_name_input.setReadOnly(True)
 
     refresh_task_note_groups()
     refresh_task_remarks()
@@ -2494,8 +2542,10 @@ session_type = "focus"
 active_plan = []
 current_session_index = 0
 pending_log_sessions_ids = []
+saved_session_index = None
 break_wait_started_at = None
 plan_window = None
+
 
 #app window creation
 app = QApplication(sys.argv)
@@ -2558,6 +2608,7 @@ pause_button = QPushButton("Pause")
 skip_button = QPushButton("Skip Session")
 compact_button = QPushButton("Compact")
 history_button = QPushButton("History")
+task_notes_button  = QPushButton("Task Notes")
 focus_input = QSpinBox()
 
 timer_font = QFont()
@@ -2609,6 +2660,7 @@ layout.addWidget(available_time_input)
 layout.addWidget(preview_plan_button)
 layout.addWidget(plan_preview)
 layout.addWidget(history_button)
+layout.addWidget(task_notes_button)
 
 
 #Reset button window
@@ -2737,12 +2789,36 @@ view_trash_button = QPushButton("View trash")
 log_layout.addWidget(view_trash_button)
 view_trash_button.clicked.connect(show_task_note_trash)
 
-log_layout.addWidget(QLabel("Task"))
-log_layout.addWidget(task_name_input)
-log_layout.addWidget(QLabel("Findings and remarks"))
-log_layout.addWidget(remarks_input)
+#log_layout.addWidget(QLabel("Task"))
+#log_layout.addWidget(task_name_input)
+#log_layout.addWidget(QLabel("Findings and remarks"))
+#log_layout.addWidget(remarks_input)
+
+#save_log_button = QPushButton("Save log")
+
+session_fields = QWidget()
+session_layout = QVBoxLayout(session_fields)
+session_layout.setContentsMargins(0, 0, 0, 0)
+
+session_layout.addWidget(QLabel("Task"))
+session_layout.addWidget(task_name_input)
+
+session_layout.addWidget(QLabel("Findings and remarks"))
+session_layout.addWidget(remarks_input)
 
 save_log_button = QPushButton("Save log")
+session_layout.addWidget(save_log_button)
+
+log_layout.addWidget(session_fields)
+
+return_to_log_button = QPushButton(
+    "Return to session log"
+)
+return_to_log_button.hide()
+return_to_log_button.clicked.connect(show_work_log)
+log_layout.addWidget(return_to_log_button)
+
+log_layout.addWidget(log_feedback_label)
 
 log_layout.addWidget(save_log_button)
 log_layout.addWidget(log_feedback_label)
@@ -2768,6 +2844,7 @@ focus_input.valueChanged.connect(change_focus_duration)
 break_input.valueChanged.connect(change_break_duration)
 preview_plan_button.clicked.connect(preview_session_plan)
 history_button.clicked.connect(show_history)
+task_notes_button.clicked.connect(show_task_notes)
 notes_autosave_timer.timeout.connect(save_pending_notes)
 task_name_input.textChanged.connect(schedule_notes_autosave)
 remarks_input.textChanged.connect(schedule_notes_autosave)
