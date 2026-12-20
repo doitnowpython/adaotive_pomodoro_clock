@@ -70,7 +70,7 @@ def save_pending_notes():
         task_id = task_selector.itemData(saved_session_index)
     pending_notes = {
         "session_ids" : pending_log_sessions_ids,
-        "task_id" : task_selector.currentData(),
+        "task_id" : task_id,
         "task" : task_name_input.text(),
         "remarks" : remarks_input.toPlainText()
     }
@@ -2789,13 +2789,6 @@ view_trash_button = QPushButton("View trash")
 log_layout.addWidget(view_trash_button)
 view_trash_button.clicked.connect(show_task_note_trash)
 
-#log_layout.addWidget(QLabel("Task"))
-#log_layout.addWidget(task_name_input)
-#log_layout.addWidget(QLabel("Findings and remarks"))
-#log_layout.addWidget(remarks_input)
-
-#save_log_button = QPushButton("Save log")
-
 session_fields = QWidget()
 session_layout = QVBoxLayout(session_fields)
 session_layout.setContentsMargins(0, 0, 0, 0)
@@ -2819,10 +2812,6 @@ return_to_log_button.clicked.connect(show_work_log)
 log_layout.addWidget(return_to_log_button)
 
 log_layout.addWidget(log_feedback_label)
-
-log_layout.addWidget(save_log_button)
-log_layout.addWidget(log_feedback_label)
-
 
 save_log_button.clicked.connect(save_work_log)
 
