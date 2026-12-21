@@ -296,6 +296,83 @@ def fetch_task_remarks(task_id):
 
         return [dict(row) for row in rows]
 
+def fetch_unassigned_remarks():
+    with closing(sqlite3.connect(database_path)) as connection:
+        connection.row_factory = sqlite3.Row
+
+        has_sessions = connection.execute(
+            """
+            SELECT 1 FROM sqlite_master
+            WHERE type = 'table'
+                AND name = 'sessions_records'
+                """
+        ).fetchone()
+
+        if has_sessions is None:
+            query = """
+                SELECT 
+                    id AS work_log_id,
+                    task,
+                    remarks,
+                    session_id,
+                    Null as saved_at
+                FROM work_logs
+                WHERE task_id IS NULL
+                ORDER BY id DESC
+            """
+        else:
+            query = """
+            SELECT 
+                w.id AS work_log_id,
+                w.task,
+                w.remarks,
+                w.session_id,
+                s.saved_at
+            FROM work_logs AS w
+            LEFT JOIN sessions_records AS s
+            ON s.id = w.session_id
+            WHERE w.task_id IS NULL
+            ORDER BY w.id DESC"""
+
+        return [
+            dict(row)
+            for row in connection.execute(query)
+        ]
+
+def assign_unassigned_remark(work_log_id,task_id):
+    if type(work_log_id) is not int or work_log_id <= 0:
+        raise ValueError("Select a remark.")
+
+    if type(task_id) is not int or task_id <= 0:
+        raise ValueError("Select an active task.")
+
+    with closing(sqlite3.connect(database_path)) as connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+
+        with connection:
+            cursor = connection.execute(
+                """
+                UPDATE work_logs
+                SET task_id = ?
+                WHERE id = ?
+                    AND task_id IS NULL
+                    AND EXISTS (
+                        SELECT 1
+                        FROM tasks
+                        WHERE id = ?
+                            AND status = 'active'
+                    )
+                """,(task_id,work_log_id, task_id)
+            )
+
+            if cursor.rowcount != 1:
+                raise ValueError(
+                    "The remark or task is no longer available. "
+                    "Reopen Unassigned Notes and try again."
+                )
+
+
+
 def initialize_task_notes():
     with closing(sqlite3.connect(database_path)) as connection:
         connection.execute(

@@ -59,7 +59,9 @@ from database import (
     delete_task_note_group,
     create_task_note_from_work_log,
     fetch_task_note_sources,
-    merge_task_notes)
+    merge_task_notes,
+    fetch_unassigned_remarks,
+    assign_unassigned_remark)
 from history_window import HistoryWindow
 
 
@@ -632,6 +634,197 @@ def notify_user(title, message):
         )
     else:
         print(f"{title}: {message}")
+
+def show_unassigned_notes():
+    try:
+        remarks = fetch_unassigned_remarks()
+        tasks = get_active_tasks()
+
+    except sqlite3.Error as error:
+        print("Load unassigned notes error:", error)
+
+        QMessageBox.warning(
+            log_window,
+            "Could not load unassigned notes",
+            "Please try again"
+        )
+        return
+
+    if not remarks:
+        QMessageBox.information(
+            log_window,
+            "Unassigned Notes",
+            "There are no unassigned remarks."
+        )
+        return
+
+    dialog = QDialog(log_window)
+    dialog.setWindowTitle("Unassigned Notes")
+    dialog.resize(600, 400)
+
+    remark_selector = QComboBox()
+
+    for remark in remarks:
+        task_name = remark["task"] or "Unnamed task"
+
+        remark_selector.addItem(
+            f"#{remark['work_log_id']} - {task_name}",
+            remark
+        )
+
+    remark_preview = QTextEdit()
+    remark_preview.setReadOnly(True)
+
+    destination_selector = QComboBox()
+    destination_selector.addItem(
+        "Select a destination task", None
+    )
+
+    for task in tasks:
+        destination_selector.addItem(
+            task["name"],
+            task["id"]
+        )
+
+    assign_button = QPushButton(
+        "Assign to selected task"
+    )
+
+    close_button = QPushButton("Close")
+    close_button.clicked.connect(dialog.reject)
+
+    dialog_layout = QVBoxLayout(dialog)
+    count_label = QLabel(
+        f"Unassigned remarks: {len(remarks)}"
+    )
+
+    dialog_layout.addWidget(count_label)
+    dialog_layout.addWidget(remark_selector)
+    dialog_layout.addWidget(remark_preview)
+    dialog_layout.addWidget(
+        QLabel("Assign to an existing task")
+    )
+    dialog_layout.addWidget(destination_selector)
+    dialog_layout.addWidget(assign_button)
+    dialog_layout.addWidget(close_button)
+
+    def preview_selected_remark(index):
+        selected = remark_selector.itemData(index)
+
+        if selected is None:
+            remark_preview.clear()
+            return
+
+        session_id = selected["session_id"]
+
+        session_text = (
+            f"Session #{session_id}"
+            if session_id is not None
+            else "no linked session"
+        )
+
+        saved_at = selected["saved_at"] or "Data unavailable"
+
+        remark_preview.setPlainText(
+            f"Original task: {selected['task']}\n"
+            f"{session_text}\n"
+            f"Saved at: {saved_at}\n\n"
+            f"Remarks: \n {selected['remarks']}"
+        )
+
+    def assign_selected_remarks():
+        selected = remark_selector.currentData()
+        task_id = destination_selector.currentData()
+
+        if selected is None or task_id is None:
+            QMessageBox.information(
+                dialog,
+                "Selection required",
+                "Select a remark and a destination task"
+            )
+            return
+
+        task_name = destination_selector.currentText()
+        work_log_id = selected["work_log_id"]
+
+        answer = QMessageBox.question(
+            dialog,
+            "Confirm assignment",
+            f"Assign remark #{work_log_id}"
+            f"to '{task_name}'?\n\n"
+            "The original remarks and session history "
+            "will be preserved.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No
+        )
+
+        if  answer != QMessageBox.StandardButton.Yes:
+           return
+
+        try:
+            assign_unassigned_remark(
+                work_log_id, task_id
+            )
+        except ValueError as error:
+            QMessageBox.warning(
+                dialog,
+                "Could not assign remark",
+                str(error)
+            )
+            return
+        except sqlite3.Error as error:
+            print("Assign remark error:", error)
+            QMessageBox.warning(
+                dialog,
+                "Database error",
+                "Could not assign the remark."
+            )
+            return
+
+        remark_selector.removeItem(
+            remark_selector.currentIndex()
+        )
+
+        destination_selector.setCurrentIndex(0)
+
+        remaining = remark_selector.count()
+
+        count_label.setText(
+            f"Unassigned remarks: {remaining}"
+        )
+
+        if task_selector.currentText() == task_id:
+            refresh_task_remarks()
+
+        log_feedback_label.setText(
+            f"Remark #{work_log_id} has been assigned to {task_name}"
+        )
+
+        if remaining == 0:
+            QMessageBox.information(
+                dialog,
+                "All remarks assigned",
+                "There are no unassigned remarks remaining."
+            )
+            dialog.accept()
+        else:
+            preview_selected_remark(
+                remark_selector.currentIndex()
+            )
+
+    remark_selector.currentIndexChanged.connect(
+        preview_selected_remark
+    )
+
+    preview_selected_remark(
+        remark_selector.currentIndex()
+    )
+
+    assign_button.clicked.connect(
+        assign_selected_remarks
+    )
+
+    dialog.exec()
 
 def show_task_notes():
     global saved_session_index
@@ -2788,6 +2981,16 @@ trash_working_note_button.clicked.connect(
 view_trash_button = QPushButton("View trash")
 log_layout.addWidget(view_trash_button)
 view_trash_button.clicked.connect(show_task_note_trash)
+
+unassigned_notes_button = QPushButton(
+    "Unassigned Notes"
+)
+
+log_layout.addWidget(unassigned_notes_button)
+unassigned_notes_button.clicked.connect(
+    show_unassigned_notes
+)
+
 
 session_fields = QWidget()
 session_layout = QVBoxLayout(session_fields)
