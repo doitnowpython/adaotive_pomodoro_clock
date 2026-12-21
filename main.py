@@ -793,7 +793,7 @@ def show_unassigned_notes():
             f"Unassigned remarks: {remaining}"
         )
 
-        if task_selector.currentText() == task_id:
+        if task_selector.currentData() == task_id:
             refresh_task_remarks()
 
         log_feedback_label.setText(
@@ -1752,14 +1752,14 @@ def refresh_task_remarks():
             else "No linked session"
         )
         saved_at = note["saved_at"] or "Date unavailable"
-        remarks = note["remarks"] or ""
+        remarks = (note["remarks"] or "").strip()
 
         entries.append(
             f"{session_text} | Saved: {saved_at}\n"
-            f"{remarks.strip()} or '(No remarks entered)'"
+            f"{remarks or '(No remarks entered)'}"
         )
 
-        if not remarks.strip():
+        if not remarks:
             continue
 
         preview = " ".join(remarks.split())
@@ -1772,16 +1772,16 @@ def refresh_task_remarks():
             note
         )
 
-        previous_remarks_view.setPlainText(
-            "\n\n -----------------------------------\n\n".join(entries)
-        )
+    previous_remarks_view.setPlainText(
+        "\n\n -----------------------------------\n\n".join(entries)
+    )
 
 def copy_selected_remark_to_working_note():
     task_id = task_selector.currentData()
     source = source_remark_selector.currentData()
 
     if task_id is None or source is None:
-        QMessageBox.informtion(
+        QMessageBox.information(
             log_window,
             "Selected a saved remark",
             "Select an existing task and a saved remark to copy."
