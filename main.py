@@ -61,7 +61,8 @@ from database import (
     fetch_task_note_sources,
     merge_task_notes,
     fetch_unassigned_remarks,
-    assign_unassigned_remark)
+    assign_unassigned_remark,
+    complete_task)
 from history_window import HistoryWindow
 
 
@@ -826,6 +827,92 @@ def show_unassigned_notes():
 
     dialog.exec()
 
+def complete_selected_task():
+    global saved_session_index
+
+    task_id = task_selector.currentData()
+
+    if saved_session_index is None:
+        return
+
+    if task_id is None:
+        QMessageBox.information(
+            log_window,
+            "Select a task",
+            "Choose an active task first."
+        )
+        return
+
+    draft_id = task_selector.itemData(
+        saved_session_index
+    )
+
+    if pending_log_sessions_ids and draft_id == task_id:
+        QMessageBox.information(
+            log_window,
+            "Unfinished session",
+            "Return to the session log and save "
+            "this task's draft first."
+        )
+        return
+
+    name = task_selector.currentText()
+
+    answer = QMessageBox.question(
+        log_window,
+        "Complete task",
+        f"Mark '{name}' (#{task_id}) as completed?\n"
+        "It will leave the active list. "
+        "Notes and history will be kept.",
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        QMessageBox.StandardButton.No
+    )
+
+    if answer != QMessageBox.StandardButton.Yes:
+        return
+
+    if (
+        saved_session_index is None
+        or task_selector.currentData() != task_id
+        ):
+        return
+
+    try:
+        complete_task(task_id)
+
+    except ValueError as error:
+        QMessageBox.warning(
+            log_window,
+            "Cannot complete task",
+            str(error)
+        )
+        return
+
+    except sqlite3.Error as error:
+        print("Cannot complete task:", error)
+
+        QMessageBox.warning(
+            log_window,
+            "Cannot complete task",
+            "Please try again."
+        )
+        return
+
+    index = task_selector.currentIndex()
+
+    task_selector.setCurrentIndex(0)
+    task_selector.removeItem(index)
+
+    saved_session_index = (
+        max(0, task_selector.findData(draft_id))
+        if draft_id is not None
+        else 0
+    )
+
+    log_feedback_label.setText(
+        f"Completed : {name}"
+    )
+
 def show_task_notes():
     global saved_session_index
 
@@ -839,6 +926,7 @@ def show_task_notes():
     )
 
     session_fields.hide()
+    complete_task_button.show()
     save_log_button.setEnabled(False)
 
     return_to_log_button.setVisible(bool(pending_log_sessions_ids))
@@ -867,6 +955,7 @@ def show_work_log():
 
     return_to_log_button.hide()
     session_fields.show()
+    complete_task_button.show()
     log_feedback_label.clear()
 
     session_id = pending_log_sessions_ids[0]
@@ -2934,6 +3023,13 @@ task_notes_view.setPlaceholderText(
 log_layout = QVBoxLayout(log_window)
 log_layout.addWidget(QLabel("Existing task"))
 log_layout.addWidget(task_selector)
+complete_task_button = QPushButton("Complete Task")
+
+complete_task_button.clicked.connect(
+    complete_selected_task
+)
+
+log_layout.addWidget(complete_task_button)
 log_feedback_label = QLabel("Previous remarks")
 log_layout.addWidget(previous_remarks_view)
 log_layout.addWidget(QLabel("Create a working note from history"))

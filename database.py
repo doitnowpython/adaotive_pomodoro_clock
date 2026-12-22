@@ -273,6 +273,29 @@ def get_active_tasks():
 
         return [dict(row) for row in rows]
 
+def complete_task(task_id):
+    if type(task_id) is not int or task_id <= 0 :
+        raise ValueError("Select an active task.")
+
+    with closing(sqlite3.connect(database_path)) as connection:
+        with connection:
+            cursor = connection.execute(
+                """
+                UPDATE tasks
+                SET status = 'completed'
+                WHERE id = ?
+                    AND status = 'active'
+                """,
+                (task_id,)
+            )
+
+            if cursor.rowcount != 1:
+                raise ValueError(
+                    "This task is no longer active "
+                    "or does not exist."
+                )
+
+
 def fetch_task_remarks(task_id):
     if task_id is None:
         return []
