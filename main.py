@@ -62,7 +62,9 @@ from database import (
     merge_task_notes,
     fetch_unassigned_remarks,
     assign_unassigned_remark,
-    complete_task)
+    complete_task,
+    get_completed_tasks,
+    reopen_task)
 from history_window import HistoryWindow
 
 
@@ -118,15 +120,7 @@ def save_timer_state():
             active_plan[current_session_index][1] * 60
             - state["elapsed"]
         )
-        #print(
-        #    f"[SAVE] time ={time.strftime('%H:%M:%S')} "
-        #    f"block={state['index'] + 1} "
-        #    f"elapsed={state['elapsed']:.3f}s "
-        #    f"remaining={saved_remaining}s "
-        #    f"status={settings.status()}",
-        #    flush=True
-        #)
-    #Temp
+
     if break_wait_started_at is not None:
         print(
             f"Waiting after break: "
@@ -913,6 +907,166 @@ def complete_selected_task():
         f"Completed : {name}"
     )
 
+def completed_task_preview(task_id):
+    groups = {
+        group["id"]: group["name"]
+        for group in fetch_task_note_group(task_id)
+    }
+
+    notes = fetch_task_notes(task_id)
+    remarks = fetch_task_remarks(task_id)
+
+    entries = [f"Working notes ({len(notes)})"]
+
+    for note in notes:
+        group = groups.get(note["group_id"], "Ungrouped")
+
+        sources = fetch_task_note_sources(note["id"], task_id)
+
+        links = ", ".join(
+            f"#{source['work_log_id']}"
+            for source in sources
+        )
+
+        heading = f"Note #{note['id']} . {group}"
+
+        if links:
+            heading += f" . Source remarks: {links}"
+
+        entries.append(
+            f"{heading}\n{note['content']}"
+        )
+
+    entries.append(f"Session remarks ({len(remarks)})")
+
+    for remark in remarks:
+        session_id = remark["session_id"]
+
+        session = (
+            f"Session #{session_id}"
+            if session_id is not None
+            else "No linked session"
+        )
+
+        date = remark["saved_at"] or "Date unavailable"
+
+        content = (
+            remark["remarks"].strip()
+            or "(No remarks entered)"
+        )
+
+        entries.append(
+            f"Remark #{remark['note_id']} . "
+            f"{session} . ({date}\n{content})"
+        )
+
+    return "\n\n".join(entries)
+
+def show_completed_tasks():
+    try:
+        tasks = get_completed_tasks()
+    except sqlite3.Error as error:
+        QMessageBox.warning(
+            log_window,
+            "Cannot load completed tasks",
+            str(error)
+        )
+        return
+
+    if not tasks:
+        QMessageBox.information(
+            log_window,
+            "Completed tasks",
+            "No completed tasks yet."
+        )
+        return
+
+    dialog = QDialog(log_window)
+    dialog.setWindowTitle("Completed tasks")
+    dialog.resize(600,420)
+
+    selector = QComboBox()
+
+    for task in tasks:
+        selector.addItem(
+            f"#{task['id']} - {task['name']}",
+            task["id"]
+        )
+
+    preview = QTextEdit()
+    preview.setReadOnly(True)
+
+    reopen_button = QPushButton("Reopen Task")
+    close_button = QPushButton("Close")
+
+    layout = QVBoxLayout(dialog)
+    layout.addWidget(selector)
+    layout.addWidget(preview)
+    layout.addWidget(reopen_button)
+    layout.addWidget(close_button)
+
+    def update_preview():
+        try:
+            task_id = selector.currentData()
+            preview.setPlainText(
+                completed_task_preview(task_id)
+                )
+        except sqlite3.Error as error:
+            preview.setPlainText(
+                f"Could not load task history. {error}"
+            )
+
+    def reopen_selected():
+        task_id = selector.currentData()
+
+        answer = QMessageBox.question(
+            dialog,
+            "Reopen Task",
+            f"Return {selector.currentText()} "
+            "to your active tasks?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No
+        )
+
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+
+        try:
+            reopen_task(task_id)
+        except (ValueError, sqlite3.Error) as error:
+            QMessageBox.warning(
+                dialog,
+                "Cannot reopen task",
+                str(error)
+            )
+            return
+
+        name = tasks[selector.currentIndex()]["name"]
+
+        if task_selector.findData(task_id) == -1:
+            task_selector.addItem(name, task_id)
+
+        if saved_session_index is not None:
+            task_selector.setCurrentIndex(
+                task_selector.findData(task_id)
+            )
+
+        log_feedback_label.setText(
+            f"Reopened : {name}"
+        )
+
+        dialog.accept()
+
+
+
+    selector.currentIndexChanged.connect(update_preview)
+    reopen_button.clicked.connect(reopen_selected)
+    close_button.clicked.connect(dialog.reject)
+
+    update_preview()
+    dialog.exec()
+
+
 def show_task_notes():
     global saved_session_index
 
@@ -927,6 +1081,7 @@ def show_task_notes():
 
     session_fields.hide()
     complete_task_button.show()
+    completed_tasks_button.show()
     save_log_button.setEnabled(False)
 
     return_to_log_button.setVisible(bool(pending_log_sessions_ids))
@@ -955,7 +1110,8 @@ def show_work_log():
 
     return_to_log_button.hide()
     session_fields.show()
-    complete_task_button.show()
+    complete_task_button.hide()
+    completed_tasks_button.hide()
     log_feedback_label.clear()
 
     session_id = pending_log_sessions_ids[0]
@@ -3030,6 +3186,14 @@ complete_task_button.clicked.connect(
 )
 
 log_layout.addWidget(complete_task_button)
+
+completed_tasks_button = QPushButton("Completed tasks")
+completed_tasks_button.clicked.connect(
+    show_completed_tasks
+)
+
+log_layout.addWidget(completed_tasks_button)
+
 log_feedback_label = QLabel("Previous remarks")
 log_layout.addWidget(previous_remarks_view)
 log_layout.addWidget(QLabel("Create a working note from history"))
