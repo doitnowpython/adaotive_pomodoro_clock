@@ -273,6 +273,44 @@ def get_active_tasks():
 
         return [dict(row) for row in rows]
 
+def get_or_create_active_task(name):
+    name = name.strip()
+
+    if not name:
+        raise ValueError("Task name cannot be empty.")
+
+    with closing(sqlite3.connect(database_path)) as connection:
+        connection.row_factory = sqlite3.Row
+
+        with connection:
+            connection.execute("BEGIN IMMEDIATE")
+
+            task = connection.execute(
+                """
+                SELECT id, name
+                FROM tasks
+                WHERE name = ? COLLATE NOCASE
+                    AND status = 'active'
+                ORDER BY id
+                LIMIT 1
+                """,
+                (name,)
+            ).fetchone()
+
+            if task is not None:
+                return dict(task)
+
+            cursor = connection.execute(
+                "INSERT INTO tasks (name) VALUES (?)",
+                (name,)
+            )
+
+            return {
+                "id": cursor.lastrowid,
+                "name": name,
+            }
+
+
 def complete_task(task_id):
     if type(task_id) is not int or task_id <= 0 :
         raise ValueError("Select an active task.")

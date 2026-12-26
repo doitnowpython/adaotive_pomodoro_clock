@@ -42,6 +42,7 @@ from database import (
     save_break_review,
     initialize_tasks,
     get_active_tasks,
+    get_or_create_active_task,
     fetch_task_remarks,
     initialize_task_notes,
     fetch_task_notes,
@@ -137,16 +138,144 @@ def save_settings():
     save_pending_notes()
     save_timer_state()
 
+focus_task = None # temporally placed here
+
+def select_focus_task():
+    try:
+        tasks = get_active_tasks()
+
+    except sqlite3.Error as error:
+        QMessageBox.warning(
+            window,
+            "Cannot load tasks",
+            str(error)
+        )
+        return None
+
+    dialog = QDialog(window)
+    dialog.setWindowTitle("Select Focus Task")
+    dialog.resize(400,200)
+
+    selector = QComboBox()
+    selector.addItem("Create a new task", None)
+
+    for task in tasks:
+        selector.addItem(
+            task["name"],
+            task
+        )
+
+    new_task_input = QLineEdit()
+    new_task_input.setPlaceholderText(
+        "Enter a new task name"
+    )
+
+    confirm_button = QPushButton("Start Focus")
+    cancel_button = QPushButton("Cancel")
+
+    dialog_layout = QVBoxLayout(dialog)
+
+    dialog_layout.addWidget(QLabel("Select a task"))
+    dialog_layout.addWidget(selector)
+    dialog_layout.addWidget(new_task_input)
+    dialog_layout.addWidget(confirm_button)
+    dialog_layout.addWidget(cancel_button)
+
+    def update_task_input():
+        is_new_task = selector.currentData() is None
+
+        new_task_input.setEnabled(is_new_task)
+
+        if is_new_task:
+            new_task_input.setFocus()
+
+    selected_task = None
+
+    def confirm_selection():
+        nonlocal selected_task
+
+        task = selector.currentData()
+
+        if task is None:
+            name = new_task_input.text().strip()
+
+            if not name:
+                QMessageBox.information(
+                    dialog,
+                    "Task required",
+                    "Please enter a task name."
+                )
+                return
+
+            try:
+                task = get_or_create_active_task(name)
+
+            except (ValueError, sqlite3.Error) as error:
+                QMessageBox.warning(
+                    dialog,
+                    "Cannot create task",
+                    str(error)
+                )
+                return
+
+        selected_task = task
+        dialog.accept()
+
+    selector.currentIndexChanged.connect(update_task_input)
+
+    confirm_button.clicked.connect(confirm_selection)
+    cancel_button.clicked.connect(dialog.reject)
+
+    update_task_input()
+
+    if dialog.exec() != QDialog.DialogCode.Accepted:
+        return None
+
+    return selected_task
+
 def start_focus():
     global started_at, active_plan, current_session_index
     global session_type, remaining_seconds
     global break_wait_started_at, plan_window
+    global focus_task
 
     if started_at is not None:
         return 
 
     # Create the plan only for a fresh start
     if not active_plan:
+        selected_task = select_focus_task()
+
+        if selected_task is None:
+            return False
+
+        focus_task = selected_task
+        print("Selected focus task: ", focus_task)
+
+        task_index = task_selector.findData(
+            focus_task["id"]
+        )
+
+        print("[START] Before adding: ", task_index)
+
+        if task_index == -1:
+            task_selector.addItem(
+                focus_task["name"],
+                focus_task["id"]
+            )
+
+            print("[START] After adding: ",
+                  task_selector.findData(focus_task["id"])
+                  )
+
+            print("[START} After adding:",
+                  task_selector.findData(focus_task["id"])
+                  )
+
+            print("[START] Total tasks:",
+                 task_selector.count()
+            )
+
         active_plan = build_session_plan(
             available_time_input.value(),
             focus_input.value(),
@@ -610,6 +739,12 @@ def finish_session(outcome = "completed"):
 
     if finished_type == "focus" and save_session_id is not None:
         pending_log_sessions_ids.append(save_session_id)
+
+        if focus_task is not None:
+            pending_task_ids[save_session_id] = focus_task["id"]
+            print("[FINISH] Focus task:", focus_task)
+            print("[FINISH] Task mapping:", pending_task_ids)
+
         save_pending_notes()
         print("Notes queue after adding: ", pending_log_sessions_ids)
         show_work_log()
@@ -1097,6 +1232,14 @@ def show_task_notes():
 
 def show_work_log():
     print("Opening work log window")
+    print("[WORK LOG] Available tasks:")
+
+    for index in range(task_selector.count()):
+        print(
+            index,
+            task_selector.itemData(index),
+            task_selector.itemText(index)
+        )
     global saved_session_index
 
     if not pending_log_sessions_ids:
@@ -1115,6 +1258,27 @@ def show_work_log():
     log_feedback_label.clear()
 
     session_id = pending_log_sessions_ids[0]
+
+    print("[LOG] Session ID:", session_id)
+    print("[LOG] Task mapping:", pending_task_ids)
+
+    task_id = pending_task_ids.pop(session_id, None)
+
+    print("[LOG] Retrieved task ID:", task_id)
+
+    if task_id is not None:
+        index = task_selector.findData(task_id)
+
+        print("[LOG] Dropdown index:", index)
+
+        if index != -1:
+            task_selector.setCurrentIndex(index)
+
+            print("[LOG] Selected task:",
+                  task_selector.currentText())
+
+            save_pending_notes()
+
 
     log_window.setWindowTitle(
         f"Notes for focus session #{session_id}"
@@ -2980,6 +3144,7 @@ session_type = "focus"
 active_plan = []
 current_session_index = 0
 pending_log_sessions_ids = []
+pending_task_ids = {}
 saved_session_index = None
 break_wait_started_at = None
 plan_window = None
