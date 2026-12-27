@@ -76,6 +76,7 @@ def save_pending_notes():
         task_id = task_selector.itemData(saved_session_index)
     pending_notes = {
         "session_ids" : pending_log_sessions_ids,
+        "pending_task_ids" : pending_task_ids,
         "task_id" : task_id,
         "task" : task_name_input.text(),
         "remarks" : remarks_input.toPlainText()
@@ -103,6 +104,9 @@ def save_timer_state():
 
         state = {
             "plan" : active_plan,
+            "focus_task_id" : (
+                focus_task["id"] if focus_task else None
+            ),
             "index" : current_session_index,
             "elapsed" : min(
                 get_session_duration(),
@@ -473,12 +477,14 @@ def reset_focus():
     global active_plan, current_session_index, session_type
     global started_at, elapsed_before_pause, remaining_seconds
     global break_wait_started_at, plan_window
+    global focus_task
 
     timer.stop()
     plan_window = None
     break_wait_started_at = None
 
     active_plan = []
+    focus_task = None
     current_session_index = 0
     session_type = "focus"
 
@@ -1679,7 +1685,7 @@ def restore_pending_notes():
     try:
         notes = json.loads(saved_notes)
         session_ids = [int(value) for value in notes["session_ids"]]
-        task_id = notes["task_id"]
+        task_id = notes.get("task_id")
         task = notes["task"]
         remarks = notes["remarks"]
 
@@ -1703,6 +1709,17 @@ def restore_pending_notes():
 
     pending_log_sessions_ids.clear()
     pending_log_sessions_ids.extend(session_ids)
+
+    pending_task_ids.clear()
+
+    saved_tasks = notes.get("pending_task_ids", {})
+
+    if isinstance(saved_tasks, dict):
+        for session_id in session_ids:
+            saved_id = saved_tasks.get(str(session_id))
+
+            if type(saved_id) is int and saved_id > 0:
+                pending_task_ids[session_id] = saved_id
 
     selected_index = (
         task_selector.findData(task_id)
@@ -1738,6 +1755,7 @@ def restore_timer_state():
     global active_plan, current_session_index, session_type
     global started_at, elapsed_before_pause, remaining_seconds
     global break_wait_started_at, plan_window
+    global focus_task
 
     saved_state = settings.value("timer_state","",type=str)
     if not saved_state:
@@ -1808,6 +1826,20 @@ def restore_timer_state():
     started_at = None
     break_wait_started_at = saved_wait_started_at
     plan_window = saved_plan_window
+
+    focus_task = None
+
+    task_id = state.get("focus_task_id")
+
+    if type(task_id) is int and task_id > 0:
+        task_index = task_selector.findData(task_id)
+
+        if task_index >= 0 :
+            focus_task = {
+                "id" : task_id,
+                "name": task_selector.itemText(task_index)
+            }
+
 
     elapsed_before_pause = min(elapsed, get_session_duration())
     remaining_seconds = math.ceil(
