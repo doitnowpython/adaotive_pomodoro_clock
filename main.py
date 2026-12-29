@@ -144,7 +144,7 @@ def save_settings():
 
 focus_task = None # temporally placed here
 
-def select_focus_task():
+def select_focus_task(previous_task = None):
     try:
         tasks = get_active_tasks()
 
@@ -169,6 +169,14 @@ def select_focus_task():
             task
         )
 
+    if previous_task is not None:
+        dialog.setWindowTitle("Next focus task")
+
+        for index, task in enumerate(tasks, start = 1):
+            if task["id"] == previous_task["id"]:
+                selector.setCurrentIndex(index)
+                break
+
     new_task_input = QLineEdit()
     new_task_input.setPlaceholderText(
         "Enter a new task name"
@@ -186,7 +194,14 @@ def select_focus_task():
     dialog_layout.addWidget(cancel_button)
 
     def update_task_input():
-        is_new_task = selector.currentData() is None
+        task = selector.currentData()
+        is_new_task = task is None
+
+        if previous_task is not None:
+            if task and task["id"] == previous_task["id"]:
+                confirm_button.setText("Continue")
+            else:
+                confirm_button.setText("Switch and start")
 
         new_task_input.setEnabled(is_new_task)
 
@@ -246,9 +261,10 @@ def start_focus():
     if started_at is not None:
         return 
 
-    # Create the plan only for a fresh start
-    if not active_plan:
-        selected_task = select_focus_task()
+    # Create the plan only for a new plan or after a break
+    if not active_plan or break_wait_started_at is not None:
+        previous_task = focus_task if active_plan else None
+        selected_task = select_focus_task(previous_task)
 
         if selected_task is None:
             return False
@@ -280,6 +296,7 @@ def start_focus():
                  task_selector.count()
             )
 
+    if not active_plan:
         active_plan = build_session_plan(
             available_time_input.value(),
             focus_input.value(),

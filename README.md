@@ -1,29 +1,20 @@
 # Adaptive Pomodoro Clock
 
-Plan focus sessions around the time you have, record what you did, and pick up a task where you left off. The clock runs locally with Python, PySide6 and SQLite.
+**My Focus Clock** is a local Python desktop app for planning focus sessions, taking breaks and tracking work by task. Choose a task before starting a plan. When a focus block ends, the clock opens a work log with that task selected. You can save a short remark, turn it into a working note and return to it in a later session.
 
-**21 December 2026 · Active development · [Reviewed revision 310dfc1](https://github.com/doitnowpython/adaotive_pomodoro_clock/tree/310dfc152f8e7242975c5c5f1cf334cdac4d9a77)**
+Built with **PySide6**, **SQLite** and **Qt QSettings**. The clock runs locally without an account or server.
 
-[Run the clock](#run-the-clock) · [Task Notes](#task-notes) · [Remaining features](#remaining-features) · [Known issues](#known-issues) · [Design decisions](#design-decisions)
+[Run the clock](#run-the-clock) · [First session](#first-session) · [Tasks and notes](#tasks-and-notes) · [Timing rules](#timing-rules) · [Restart and recovery](#restart-and-recovery) · [Roadmap](#roadmap)
 
-## What works today
+## Current checkpoint
 
-| Area | Current behaviour |
-| --- | --- |
-| Focus and breaks | Preview a plan, start, pause, resume, skip a session or reset. Use Compact mode, an always-on-top window, a chime and desktop notifications. |
-| Changing plans | See expected and latest finish times. If the remaining plan no longer fits, review a shorter schedule before applying it. |
-| Interruptions | After a break, the next focus waits for you. A delayed return can trigger a review with an optional reason and a choice to continue, wait or replace the plan. |
-| Tasks and drafts | Save remarks against an existing or new task. Pending sessions queue up. The clock saves draft text and the selected task between launches. |
-| Task Notes | Open notes without starting a timer. Read prior remarks, edit working notes, organise groups, trace sources, merge notes, use Trash and assign older remarks. |
-| History | Review the latest 20 sessions, their saved remarks, today's focus summary and recent interruption decisions. |
+As of [27 December 2026, commit 42b7324](https://github.com/doitnowpython/adaotive_pomodoro_clock/tree/42b7324e38fa9dafca3a1af7168a87c32687c5bc), the clock remembers the selected focus task and the tasks associated with queued session logs across normal restarts.
 
-**Next feature — complete and reopen tasks.** The database already stores an active or completed status. The controls for changing that status are still pending. Finishing a focus block or a whole plan leaves the task active.
-
-The clock already adjusts schedules to fit a deadline. Personalised focus lengths and recovery suggestions are [planned](#remaining-features).
+**Next checkpoint** — Offer **Continue**, **Switch** or **Complete** after a focus block. Today, the task selected at the start carries through the plan. You can change the task for an individual work log or explicitly complete a task in **Task Notes**.
 
 ## Run the clock
 
-The development setup uses Python 3.12 on Linux Mint Cinnamon with X11. The following commands use a Linux shell. Windows setup and packaging still need verification.
+The development setup uses Python 3.12 on Linux Mint Cinnamon with X11. From a Linux terminal, clone the repository and install PySide6 in a virtual environment.
 
 ```bash
 git clone https://github.com/doitnowpython/adaotive_pomodoro_clock.git
@@ -34,200 +25,148 @@ python -m pip install PySide6
 python main.py
 ```
 
-Keep [the session chime](sound/session_chime.wav) in its existing location. Notifications depend on desktop system-tray support. Dependency versions are currently unpinned.
+If you already have the project, open its directory, activate your existing environment and run `python main.py`. Keep [the chime file](sound/session_chime.wav) in the `sound` directory. Desktop notifications depend on system tray support. Windows setup and packaging still need verification.
 
-### Your first plan
+## First session
 
-1. Set **Focus**, **Break** and **Available** in minutes. The initial values are 25, 7 and 90. Available time includes breaks.
-2. Click **Preview plan**. With the defaults, the clock schedules three 25-minute focus blocks and two 7-minute breaks. That uses 89 minutes and leaves one minute unused.
-3. Click **Start!**. A scheduled break begins automatically when focus ends. Click **Start Focus** after the break when you are ready. The clock stops at the end of the plan.
-4. In the work log, choose an existing task or enter a new name, add remarks and click **Save log**. If another focus session is waiting, the form advances to it.
-5. Open **History** to review the latest records. Select a session and choose **View Notes** to read its original remarks. Use **Refresh** to update the daily summary and **View Interruptions** to see earlier reviews.
+1. Set **Focus**, **Break** and **Available** in minutes. Available time includes breaks. The defaults are 25, 7 and 90 minutes. The clock remembers your last settings.
+2. Click **Preview plan** to see how the focus blocks and breaks fit. The preview shows unused time.
+3. Click **Start!**. Choose an active task or select **Create a new task**, type a name and click **Start Focus**. Cancel leaves the timer stopped.
+4. When focus ends, a scheduled break starts automatically. Check the preselected task in the work log, enter **Findings and remarks**, then click **Save log**. You can leave a draft and return later.
+5. After a break, click **Start Focus** when ready. The timer stops after the last block. Finishing the plan leaves the task active.
 
-**Pause** freezes active time. **Resume** checks whether the unfinished schedule still fits. **Skip Session** records the time actually spent. **Reset plan** asks for confirmation and does not record the current block as an interrupted session.
+### Timer controls
 
-## Task Notes
-
-Open **Task Notes** from the expanded clock at any time. The work log also gives access to the same tools after focus. When a log is pending, **Return to session log** brings back the draft and its task selection.
-
-A **session remark** records what happened during one session. A **working note** is editable material you can keep using across days. For example, copy a remark about Python generators, add a practice question to the copy and put it in a Python group. The original dated remark stays in History.
-
-| To do this | Use these controls |
+| Control | What happens |
 | --- | --- |
-| See previous work | Select a task to load its saved remarks across days, including records older than the latest 20 sessions. |
-| Write a note | Choose **Add working note** or **Edit working note**. An independently written note starts without a source. |
-| Reuse a remark | Select a non-empty remark and click **Create working note from remark**. The copy starts in **Ungrouped**. **View sources** shows the original remark and any linked session and save time. |
-| Organise notes | Create or rename a group, filter by group, or use **Move to group**. Deleting a group leaves its active and trashed notes ungrouped. |
-| Combine notes | Choose **Merge working notes**, select at least two notes from the same task, then **Build preview**. Edit the result and save or cancel. |
-| Recover a note | Use **Move to Trash**, then **View trash** and **Restore selected note**. Trash is scoped to the selected task. |
+| Pause / Resume | Pause stops counting active time. Resume checks whether the remaining plan still fits the original deadline. |
+| Skip Session | End the current block early and record its actual time as skipped. A saved skipped focus block also opens the work log. |
+| Reset plan | After confirmation, clear the schedule and selected focus task. This discards the current block without logging its elapsed time. Saved work logs and pending drafts remain. |
+| Compact | Switch between the smaller timer and the expanded controls. The clock stays on top. |
+| History | Browse the latest 20 sessions, view original notes and interruption decisions, and refresh today's focus summary. |
+| Task Notes | Browse and manage tasks and working notes without starting a timer. |
 
-A saved merge keeps each source link once and moves the input notes to Trash in the same database transaction. If all inputs share a group, the result stays there. Mixed groups produce an ungrouped note. Cancelling leaves the original notes untouched.
+## Tasks and notes
 
-### Assign an older remark
+### Choosing, completing and reopening a task
 
-Older records may have a typed task name but no task ID. Matching names do not trigger automatic assignment.
+The task picker lists active tasks. Entering a name that matches an active task reuses its ID using SQLite's case-insensitive `NOCASE` comparison. To resume the history of a completed task, reopen it before starting a plan. Typing its name can create a new task with a different ID.
 
-1. Open **Task Notes → Unassigned Notes**. Review the original task name, remarks, session ID and date where available.
-2. Choose the destination from the active tasks and click **Assign to selected task**.
-3. Check the destination in the confirmation prompt. **No** leaves the record unchanged. **Yes** sets only `work_logs.task_id`, removes the entry from the list and updates the count.
-4. Select the destination task to see the remark in its history. If it was already selected, switch away and back to refresh the view.
+- **Complete Task** — Select an active task in **Task Notes** and confirm. It leaves the active list. If the current session draft uses that task, save the draft first.
+- **Completed tasks** — Review previous remarks, working notes, groups and source references in a read-only preview.
+- **Reopen Task** — Confirm to return the same task ID to the active list with its history intact. Choosing **No** leaves it completed.
 
-Assignment preserves the original task text, remark, session link and timestamp. A missing session stays unlinked. This screen cannot reassign an already linked remark. The count shows how many records still need a decision. You can leave entries unassigned.
+### Session remarks and working notes
 
-## Remaining features
+A **session remark** records what you did during one focus block. A **working note** is an editable note attached to a task. For example, you can copy a remark about Python generators into a working note and expand it over several days. The original remark remains in History.
 
-### Next checkpoint — task completion
-
-- [ ] Allow the user to explicitly mark an active task as completed.
-- [ ] Remove completed tasks from active choices, including the Unassigned Notes destination list. Protect any pending draft that refers to the task.
-- [ ] Provide a completed-task view with access to earlier remarks, notes and sources.
-- [ ] Reopen a completed task under its existing ID. Verify the status survives a restart and that no session, note, source link or focus total changes.
-
-Completing a recurring task for one day is a separate future action. Completing a plan must never silently complete a task.
-
-### Standalone clock roadmap
-
-| Area | What remains |
+| Goal | How to do it |
 | --- | --- |
-| Task workflow | Choose or create a task before focus. Offer Continue, Switch and Complete after focus. Track daily completion for recurring tasks. |
-| Task details | Add category, activity, methods, difficulty, mental and physical effort, optional progress, findings, pending work and a next action. |
-| Task totals and history | Count each timed session once across days, even when several remarks or source links refer to it. Browse beyond 20 sessions and filter by date or task. |
-| Recovery and reliable saves | Reconcile timer snapshots with SQLite after a forced stop. Prevent missing or duplicate sessions, recover failed writes, handle older drafts and address the [known issues](#known-issues). |
-| Sleep, lock and pauses | Reconcile elapsed schedules on wake, distinguish time away from confirmed work, record start/end and pause times, and review long pauses. |
-| Alarms | Add a pre-focus duration and finish reminder, optional phone backup prompt, repeating chime, volume control and **Stop alarm**. |
-| Scheduling | Add an optional finish-by time, a choice to fit the original expected finish, earlier deadline warnings, and a record of deferred work and revisions. |
-| Adaptive focus and recovery | Use task demands, recent activity and user feedback to suggest focus lengths, longer breaks and suitable next tasks. Decide the minimum-break policy. |
-| Excel | Export sessions and notes, define an import format and validate imports before writing. |
-| Feedback and reminders | Add gentle companion feedback, next-action reminders and a ten-minute review prompt. The exact prompt and timing still need a decision. |
-| Desktop usability | Show the current time alongside the countdown, review the requested six-second resume delay, simplify the notes window and verify Windows operation. |
-| Setup and maintenance | Pin dependencies, add a launcher, separate UI and database logic, move startup diagnostics into tests and prepare a release. |
-| Local family profiles | Separate tasks, history, preferences and feedback by user on one installation. [Family Planner integration](#family-planner-boundary) comes later. |
+| Review earlier sessions | Select a task in **Task Notes** to see its saved remarks across days, including older sessions outside the History window. |
+| Write or reuse a note | Choose **Add working note**, **Edit working note** or **Create working note from remark**. Copied remarks start in Ungrouped. |
+| Trace a note | **View sources** shows the original remarks and available session details. Independently written notes can have no sources. |
+| Organise notes | Create or rename groups, filter by group and move notes. Deleting a group leaves its active and trashed notes ungrouped. |
+| Merge notes | Select at least two working notes from one task and build a preview. Saving keeps distinct source links and moves the originals to Trash. Notes in the same group retain it. Mixed groups produce an ungrouped note. |
+| Recover a note | Open **View trash** for the selected task, preview the note and choose **Restore selected note**. |
+| Link an older remark | Open **Unassigned Notes**, choose an active task and confirm **Assign to selected task**. This adds a task ID while preserving the original text and session link. |
+| Return to a draft | Use **Return to session log** after browsing other tasks. The previous draft and selection are restored. |
 
-## Known issues
+## Timing rules
 
-These observations apply to the reviewed revision. A successful save and an immediate display refresh are separate checks.
+### Planning within available time
 
-| Issue | Effect and next check |
-| --- | --- |
-| Assignment refresh | `assign_selected_remarks()` compares the task name from `currentText()` with a numeric task ID. Use `currentData()` and check that the already selected destination refreshes immediately. |
-| Empty remarks and selection | Fix the literal fallback text in `refresh_task_remarks()` and render the full list after the loop, including when all remarks are empty. Correct the misspelled message-box call in the copy handler so a missing selection displays guidance. |
-| Older drafts | Drafts missing the `task_id` key can fail to restore. Use an optional lookup and keep the saved name and text. An unavailable ID already falls back to an editable name. |
-| Duplicate task names | The work-log save flow reuses active names with SQLite `NOCASE`. Direct task creation and concurrent saves lack a database-wide uniqueness guarantee. |
-| Unexpected shutdown | Previous tests found countdown differences of 2–7 seconds and occasionally over 10 seconds. The five-second snapshot interval does not guarantee a maximum loss. Compare elapsed values before and after forced stops, especially at block transitions. |
-| Write failures | SQLite and QSettings save separately. A locked database or an interrupted write can leave a session unsaved. Durable retry and reconciliation are pending. |
-| Review dismissal | Closing a waiting review with X or Escape leaves focus stopped and saves no answer. That wait does not prompt again automatically. |
+The clock shortens a final focus block when needed. It schedules a full break only when there is time for another focus block afterwards. With 25-minute focus and 7-minute breaks, the planner produces these schedules.
 
-## Design decisions
+| Available | Blocks in minutes | Used | Unused |
+| --- | --- | ---: | ---: |
+| 90 min | Focus 25 → Break 7 → Focus 25 → Break 7 → Focus 25 | 89 min | 1 min |
+| 50 min | Focus 25 → Break 7 → Focus 18 | 50 min | 0 min |
+| 20 min | Focus 20 | 20 min | 0 min |
 
-### Plan timing and deadlines
+### Plan deadline
 
-The planner uses whole minutes. It shortens the final focus when needed and only adds a full break when another focus can follow. The controls allow 1–180 minutes of focus, 1–120 minutes of break and 1–1,440 available minutes.
+**Expected finish** is the current time plus the scheduled time remaining. **Latest finish** is fixed when the plan starts, at the original start time plus 1.5 times the requested available time. Pauses, waiting and time with the app closed use up that window. They do not count as active focus time.
 
-| Time | Calculation |
-| --- | --- |
-| Expected finish | Current time plus the remaining scheduled time if work continues now |
-| Latest finish | Original start plus 1.5 times the requested duration, fixed at first start |
-| Earlier limit, planned | The earlier of the fixed latest finish and a user-supplied availability limit |
+For example, a one-minute plan has a 90-second window. Pausing it for more than 30 seconds can prevent the full remaining block from fitting, even if the countdown was restored correctly.
 
-For a four-hour plan starting at 10:00 with four hours of scheduled blocks, the expected finish is 14:00 and the latest finish is 16:00. A 30-minute delay moves the expected finish to 14:30. The latest finish stays at 16:00. Unused minutes reduce the expected duration but leave the original allowance intact.
-
-Pauses, extra waiting and closed-app time consume the real-world window. Active time uses `time.monotonic()` and excludes explicit pauses. Reopening an unfinished plan restores it paused with its original deadline. The current plan display shows full block lengths, while the countdown shows the remaining part of the current block.
-
-If the schedule no longer fits, **Start** or **Resume** opens a revised-plan review. Inspect the schedule and excluded focus time under **Show Details**. Cancel keeps the plan paused. **Apply and resume** checks that the plan and elapsed time still match the preview and that the proposal still fits. A stale proposal must be reviewed again.
-
-Revision preserves completed blocks and work already spent in the current block. It shortens or removes unfinished blocks, omits trailing breaks and does not propose a newly shortened focus remainder below one minute. An unchanged focus may have less than a minute left. If nothing fits, leave the plan paused or explicitly replace it. Removed work is not yet saved as a deferred task.
-
-**Planned safeguards**
-
-- Offer an optional earlier finish time or available duration. If the initial plan exceeds it, ask the user to adjust the plan before starting.
-- Preserve session lengths when they fit. Offer fitting the original expected finish as a separate choice. Ask before shortening, deferring or replacing work.
-- Request a decision as soon as a deadline requires one, even before the normal post-break review. At the ceiling, preserve unfinished work for review and prevent further starts in that plan.
-- Preserve the original ceiling through delays, restarts and repeated interruptions. Only an explicit replacement plan establishes a new window.
+When the remaining schedule no longer fits, **Review before continuing** opens a revised plan. Use **Show Details** to inspect the proposal. **Apply and resume** is available only when a valid proposal exists. The clock checks the deadline again before applying it. **Cancel** keeps the timer paused. If nothing fits, **Skip Session** records elapsed time for the current block. **Reset plan** discards the unfinished block.
 
 ### Waiting after a break
 
-The app records when waiting begins and includes time spent with the app closed. It waits for an explicit start before the next focus. A hidden buffer determines when to ask about a delay. It adds no scheduled break time.
+The clock waits for you to start the next focus block. The extra waiting allowance determines when to ask about a delay. It does **not** extend the plan deadline or lengthen the scheduled break.
 
-| Scheduled break | Extra waiting before review |
+| Scheduled break | Extra wait before review |
 | --- | --- |
-| Up to 10 minutes | 10 minutes |
-| 15 minutes | 10 minutes 30 seconds |
-| 30 minutes | 12 minutes |
-| 60 minutes | 15 minutes |
-| 120 minutes | 18 minutes |
+| Up to 10 min | 10 min |
+| 15 min | 10 min 30 sec |
+| 30 min | 12 min |
+| 60 min | 15 min |
+| 120 min | 18 min |
 
-The clock interpolates extra minutes between these points. Breaks over 120 minutes would need a new rule. A future adaptive buffer should be bounded, resettable and user-controlled. Repeated overruns alone should never cause indefinite increases.
+For intermediate break lengths, the clock interpolates between the adjacent values. The review offers **Continue plan**, **Keep waiting** or **Create a new plan**, with an optional reason. See **History → View Interruptions** for previous decisions.
 
-The review appears once per wait. Provide an optional reason and choose **Continue plan**, **Keep waiting** or **Create a new plan**. Replacement requires confirmation and keeps saved records and pending notes. The extra time in **History → View Interruptions** measures the delay at submission, so it may be shorter than the eventual wait.
+## Restart and recovery
 
-### Sleep, lock and alarm design
+The clock saves two kinds of state separately so an unfinished plan and a pending work log can refer to different tasks.
 
-These behaviours are planned. The clock must leave system power settings unchanged, run without elevated privileges and never schedule a laptop wake-up.
-
-1. Before focus, show the planned duration and expected finish. Offer a phone backup reminder if the laptop may sleep. Start only after confirmation.
-2. On wake, reconcile the active focus and its immediately following scheduled break against real timestamps. If the break is still running, show the remainder. If it ended, calculate extra waiting from its scheduled end. Never invent a missing break or run through additional focus blocks.
-3. Stop before the next focus and wait for the user. Track elapsed schedule time separately from confirmed work, without double-counting overlapping sleep, waiting and breaks.
-4. Respect the original deadline. Present a pending review when the user can interact after unlocking. A long manual pause needs its own threshold and optional reason.
-5. A suspended laptop cannot sound an alarm. While locked and awake, support an adjustable repeating chime with a dismissal control. Dismissal must leave the next focus stopped. Prevent repeated callbacks from producing duplicate alarms or reviews.
-
-### Task details and adaptive recovery
-
-Proposed categories include Learning, Work, Home, Shopping/Admin and Personal. Activities include learning, practising or creating, researching or deciding, organising or cleaning, and reflecting. A task can use several methods, such as video/audio, reading, writing/typing and hands-on work. Keep progress optional for open-ended activities.
-
-- Ask for separate mental and physical effort ratings. Consider concentration, screen exposure, hand use, posture, standing or walking, lifting or repetition, and emotional demands.
-- Let the user report **Okay**, **Tired** or **Pain/discomfort** and identify more than one affected area. Distinguish a need for rest from difficulty restarting.
-- Use feedback, workload and priorities to suggest a break or a different task. Keep the current task and next action available for a return. Avoid endless switching and never shorten future breaks simply because someone came back late.
-- Keep pause and stop controls available. If discomfort is reported, pause the relevant demanding activity. An expired timer alone cannot establish readiness. Suggestions are optional productivity aids and carry no medical assessment.
-
-### Family Planner boundary
-
-Basic profiles on one device are a standalone goal. They do not provide strong access control. First validate the clock, then complete and accept the separately scoped Family AI Planner V1. Any integration requires its own design for identity, permissions, task ownership, synchronisation and shared scheduling.
-
-In that future design, the planner could use appointments and household priorities to suggest availability and manage approved assignments. The clock would run focus sessions and report progress using stable identifiers. The current roadmap leaves the locked Family Planner V1 scope unchanged.
-
-## Storage and development
-
-[main.py](main.py) runs the PySide6 interface, timer, plan and notes dialogs. [database.py](database.py) handles SQLite setup and most queries. [history_window.py](history_window.py) displays history, summaries and interruption reviews. [database_fetch.py](database_fetch.py) is a development helper with a machine-specific database path.
-
-| SQLite table | What it stores |
+| Saved state | Behaviour on reopening |
 | --- | --- |
-| `sessions_records` | Focus and break outcomes, planned and active seconds, and the save timestamp |
-| `tasks` | Stable task IDs, names, active/completed status and creation times |
-| `work_logs` | Original task text and remarks, optionally linked to a session and a task |
-| `task_notes` | Editable content, task and optional group IDs, timestamps and a soft-delete marker |
-| `task_note_groups` | Per-task group names with case-insensitive uniqueness within each task |
-| `task_note_sources` | Unique pairs of working-note and original work-log IDs |
-| `break_reviews` | Waiting-period ID, optional reason, decision, extra seconds and submission time |
+| Timer and focus task | An unfinished plan returns paused with its elapsed time and original deadline. The clock looks up the saved task ID in the active task list. A missing or inactive task leaves the selection unset. |
+| Draft and pending sessions | The oldest pending session opens first with its saved draft. Saving that log advances to the next waiting session and selects its associated task when available. |
 
-**Time accounting.** A save timestamp is not an exact start time. The daily summary attributes a session's full duration to its save date in IST, even across midnight. It includes actual time in completed and skipped focus sessions and excludes breaks and the running block. The summary updates when History opens or refreshes.
+The clock saves the timer approximately every five seconds and on normal exit. A forced shutdown can lose recent changes. SQLite session writes and QSettings snapshots are separate operations. Recovery after a crash at a block transition still needs testing.
 
-**Local data.** The app creates `pomodoro.db` beside the source files. Qt QSettings stores preferences, approximate window position, compact mode, pending drafts, the session queue and recovery snapshots separately. Draft text autosaves after roughly 500 ms without typing. Queue changes save immediately. Back up both stores to preserve the complete state. The app has no cloud sync.
+### Quick restart check
 
-Keep local records and environments out of Git. Suggested root `.gitignore` entries are shown below. Check `git status` because ignore rules do not untrack existing files.
+1. Set **Focus** to 1 minute, **Break** to 5 minutes and **Available** to 5 minutes. This creates one focus block with enough spare time for a restart.
+2. Pick an active task, pause after 15 seconds, close normally, reopen and resume. When focus finishes, check that the work log selects the same task.
+3. Type a draft and close the log without saving. Reset the finished plan, pick a different task and complete a second block.
+4. Close the app normally with both logs pending. Reopen it, check the first draft and save it. The next log should select the second task.
 
-```gitignore
-pomodoro.db*
-clock_env/
-.venv/
-__pycache__/
-*.py[cod]
-```
+## Project files and local data
 
-### Verification
+| File | Purpose |
+| --- | --- |
+| [main.py](main.py) | Desktop UI, timer, schedule, work log, task dialogs and restart state |
+| [database.py](database.py) | SQLite schema, task management, session records, working notes and interruption reviews |
+| [history_window.py](history_window.py) | Session history, daily summary, notes and interruptions |
+| [database_fetch.py](database_fetch.py) | Development helper with a machine-specific path. Check the path before running it. |
+| [test_note_sources.py](test_note_sources.py) | Regression test for copying a remark and keeping its source link |
+| [sound/session_chime.wav](sound/session_chime.wav) | Session transition sound |
 
-Run the [source-link regression test](test_note_sources.py) from the repository root. It uses a temporary database and checks that a copied remark retains its source ID, text and session ID.
+**SQLite** stores records in `pomodoro.db` beside the Python files. The tables are `sessions_records`, `tasks`, `work_logs`, `task_notes`, `task_note_groups`, `task_note_sources` and `break_reviews`. The daily summary uses the save date in IST. It counts actual seconds from saved completed and skipped focus sessions and excludes breaks.
+
+**QSettings** uses the organisation `PiyushApps` and application `AdaptivePomodoroClock`. It stores preferences, window state, the paused or running plan, the selected task ID, the current draft and pending task associations. Back up both stores with the app closed to preserve records and unfinished work. Keep the database, backups and virtual environment out of Git.
+
+Run the source-link test from the repository root. It uses a temporary database.
 
 ```bash
 python -m unittest -v test_note_sources
 ```
 
-For a manual check, open a draft, browse a different task in **Task Notes**, then return to the session log. Verify the original name, selection and draft text. For assignment checks, use a disposable database or a remark you intend to assign. Cancel first, then confirm, reopen the clock and check both the unassigned list and the destination history.
+## Roadmap
 
-The December checkpoint confirmed that one assignment survived a restart. A separate database check verified that the original task text, remark, session link and timestamp stayed intact. Timer accuracy after a forced stop still requires separate testing.
+### Next checkpoint
 
-### Earlier checkpoints
+- [ ] **Continue** with the same task after a focus block.
+- [ ] **Switch** the next focus block to another task while keeping the previous log attached to its original task.
+- [ ] **Complete** the current task after confirmation, protecting unsaved remarks.
 
-- **Through 28 October 2026** — Saved settings and drafts, interruption reviews, fixed plan deadlines, revised plans and reusable task selection. Normal pause, close and reopen preserved the revised plan and deadline.
-- **Late October–December 2026** — Working notes, groups, Trash, source links, editable merges, independent Task Notes access and explicit assignment of legacy remarks.
+### Options for an overdue plan
 
-The [previous README](https://github.com/doitnowpython/adaotive_pomodoro_clock/blob/310dfc152f8e7242975c5c5f1cf334cdac4d9a77/README.md) preserves the full earlier design and October effort estimates. Those estimates covered work that has since shipped and should not be used as remaining hours. See also the [22 October archive](README_2026-10-22.md) and the [earlier project checkpoint](Pomodoro_Clock_Project_Checkpoint.md).
+- [ ] **Revise remaining plan** — Keep the existing preview. Explain why a shorter plan is unavailable when no work fits.
+- [ ] **Extend deadline and resume** — Show the proposed deadline and ask for approval before starting a replacement plan. Preserve elapsed focus time, the task and pending logs.
+- [ ] **End plan and save progress** — Record elapsed work once, retain pending notes and leave unfinished tasks open.
+
+### Further desktop work
+
+- [ ] Track daily completion for recurring tasks. Add categories, activity, effort, difficulty, optional progress and the next action.
+- [ ] Calculate task totals across days without double-counting a session. Add date and task filters, longer history, Excel export and validation for imported rows.
+- [ ] Improve recovery after failed writes, abrupt shutdowns, sleep, screen locks and long pauses.
+- [ ] Add a user-selected finish time, earlier deadline warnings and review of deferred work.
+- [ ] Use work patterns and feedback to suggest focus lengths, rest periods and longer breaks.
+- [ ] Show the current time alongside the countdown, add a six-second resume countdown and improve alarm controls.
+- [ ] Decide when to show the ten-minute review reminder for longer breaks. Keep it separate from the post-break delay review.
+- [ ] Simplify the work log, verify Windows support and package the desktop application.
+
+The current app runs on one computer. Shared access from phones and other devices is a later project milestone.
